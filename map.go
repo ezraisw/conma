@@ -24,10 +24,10 @@ func New() *Map {
 	}
 }
 
-// Create a conditional map with the given entries.
+// Create a conditional map with a copy of the given entries.
 func NewWithEntries(entries []Entry) *Map {
 	return &Map{
-		entries: entries,
+		entries: append([]Entry(nil), entries...),
 	}
 }
 

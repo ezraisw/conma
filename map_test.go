@@ -74,3 +74,20 @@ func TestMap(t *testing.T) {
 	mapped := m.MapSlice(slice)
 	assert.Equal(t, expectedMapped, mapped)
 }
+
+func TestNewWithEntriesDoesNotShareEntries(t *testing.T) {
+	always := condition.Check(func(x interface{}) bool { return true })
+
+	// Spare capacity lets an append write into the shared backing array.
+	entries := make([]conma.Entry, 0, 2)
+	entries = append(entries, conma.Entry{Cond: always, Mapper: mapping.Value("base")})
+
+	a := conma.NewWithEntries(entries)
+	b := conma.NewWithEntries(entries)
+	a.Set(always, mapping.Value("a"))
+	b.Set(always, mapping.Value("b"))
+
+	values := []interface{}{1}
+	assert.Equal(t, []interface{}{"base", "a"}, a.MapSlice(values))
+	assert.Equal(t, []interface{}{"base", "b"}, b.MapSlice(values))
+}
