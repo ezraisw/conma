@@ -95,6 +95,25 @@ func TestLookAfterAll(t *testing.T) {
 	testCond(t, c, test)
 }
 
+func TestLookaroundMaxDistDoesNotOverflow(t *testing.T) {
+	const maxInt = int(^uint(0) >> 1)
+
+	values := []interface{}{1, 2, 3}
+
+	c := condition.Lookaround(
+		condition.P(condition.Check(condition.Eq(3))),
+		1,
+		condition.WithMaxDist(maxInt),
+	)
+
+	test := CondTest{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0, 1}),
+	}
+
+	testCond(t, c, test)
+}
+
 func TestLookaroundPanicInvalidInterval(t *testing.T) {
 	assert.PanicsWithError(
 		t,

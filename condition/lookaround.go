@@ -58,7 +58,7 @@ func P(cond Condition) LookaroundCondFunc {
 	}
 }
 
-// The maximum distance from the current element.
+// The maximum distance from the current element. Zero (the default) means unlimited.
 func WithMaxDist(maxDist int) LookaroundOption {
 	return func(c *lookaroundCond) {
 		if maxDist < 0 {
@@ -74,6 +74,7 @@ func WithMaxDist(maxDist int) LookaroundOption {
 }
 
 // The distance to start searching around the current element.
+// Zero (the default) is treated as 1, the nearest neighbor.
 func WithStartDist(startDist int) LookaroundOption {
 	return func(c *lookaroundCond) {
 		if startDist < 0 {
@@ -102,10 +103,11 @@ func (c lookaroundCond) Test(mctx MatchContext) bool {
 		low = cLow
 	}
 
+	// Compare against the remaining distance, as adding a large
+	// max distance to the current index may overflow (extreme edge case!)
 	high := len(mctx.Values) - 1
-	cHigh := mctx.CurrentIndex + c.maxDist
-	if c.maxDist != 0 && cHigh < len(mctx.Values) {
-		high = cHigh
+	if c.maxDist != 0 && c.maxDist < high-mctx.CurrentIndex {
+		high = mctx.CurrentIndex + c.maxDist
 	}
 
 	// Default the start to be:
