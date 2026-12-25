@@ -29,6 +29,9 @@ func (c checkCond) Test(mctx MatchContext) bool {
 }
 
 // Matches to true if a struct element's value satisfies the given check function for the specified value.
+//
+// The target is a dot-separated path through structs and maps with string keys.
+// It never matches if the path cannot be followed or leads to an unexported field.
 func FieldCheck(target string, fn CheckFunc) Condition {
 	return fieldCheckCond{
 		target: strings.Split(target, "."),
@@ -40,16 +43,16 @@ func (c fieldCheckCond) Test(mctx MatchContext) bool {
 	rv := reflect.ValueOf(mctx.CurrentValue())
 
 	for i := 0; i < len(c.target); i++ {
-		switch rv.Kind() {
-		case reflect.Ptr, reflect.Interface:
+		// An interface may hold a pointer, so keep going until neither is left.
+		for rv.Kind() == reflect.Ptr || rv.Kind() == reflect.Interface {
 			rv = rv.Elem()
 		}
 
 		switch rv.Kind() {
 		case reflect.Struct:
-			rv = rv.FieldByName(c.target[i])
+			rv = structField(rv, c.target[i])
 		case reflect.Map:
-			rv = rv.MapIndex(reflect.ValueOf(c.target[i]))
+			rv = mapValue(rv, c.target[i])
 		default:
 			return false
 		}
@@ -59,8 +62,53 @@ func (c fieldCheckCond) Test(mctx MatchContext) bool {
 		}
 	}
 
-	val := rv.Interface()
-	return c.fn(val)
+	// Values obtained from unexported fields cannot be read.
+	if !rv.CanInterface() {
+		return false
+	}
+
+	return c.fn(rv.Interface())
+}
+
+// Obtain a struct field by name, or the zero reflect.Value if it cannot be reached.
+//
+// Unlike reflect.Value.FieldByName, this does not panic if the field is
+// promoted from a nil embedded pointer.
+func structField(rv reflect.Value, name string) reflect.Value {
+	field, ok := rv.Type().FieldByName(name)
+	if !ok {
+		return reflect.Value{}
+	}
+
+	for _, i := range field.Index {
+		if rv.Kind() == reflect.Ptr {
+			if rv.IsNil() {
+				return reflect.Value{}
+			}
+			rv = rv.Elem()
+		}
+		rv = rv.Field(i)
+	}
+
+	return rv
+}
+
+// Obtain a map value by name, or the zero reflect.Value if there is none.
+//
+// Unlike reflect.Value.MapIndex, this does not panic if the map's key type
+// cannot hold a string.
+func mapValue(rv reflect.Value, name string) reflect.Value {
+	key := reflect.ValueOf(name)
+	keyType := rv.Type().Key()
+
+	if !key.Type().AssignableTo(keyType) {
+		if keyType.Kind() != reflect.String {
+			return reflect.Value{}
+		}
+		key = key.Convert(keyType)
+	}
+
+	return rv.MapIndex(key)
 }
 
 // Shallow equality check with the given value.

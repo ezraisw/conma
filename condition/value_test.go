@@ -133,3 +133,86 @@ func TestFieldCheck(t *testing.T) {
 
 	testCond(t, c, test)
 }
+
+func TestFieldCheckPointerInInterface(t *testing.T) {
+	sub := &exampleSubSubStruct{Field1: "match"}
+	var nilSub *exampleSubSubStruct
+
+	c := condition.FieldCheck("Field3.Field1", condition.Eq("match"))
+
+	values := []interface{}{
+		exampleSubStruct1{Field3: sub},
+		map[string]interface{}{"Field3": sub},
+		map[string]interface{}{"Field3": &sub},
+		map[string]interface{}{"Field3": nilSub},
+	}
+
+	test := CondTest{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0, 1, 2}),
+	}
+
+	testCond(t, c, test)
+}
+
+func TestFieldCheckUnexportedField(t *testing.T) {
+	type hidden struct {
+		field string
+	}
+
+	c := condition.FieldCheck("field", condition.Eq("match"))
+
+	values := []interface{}{
+		hidden{field: "match"},
+	}
+
+	test := CondTest{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{}),
+	}
+
+	testCond(t, c, test)
+}
+
+func TestFieldCheckMapKeyTypes(t *testing.T) {
+	type key string
+
+	c := condition.FieldCheck("name", condition.Eq("match"))
+
+	values := []interface{}{
+		map[string]string{"name": "match"},
+		map[key]string{"name": "match"},
+		map[interface{}]string{"name": "match"},
+		map[int]string{1: "match"},
+	}
+
+	test := CondTest{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0, 1, 2}),
+	}
+
+	testCond(t, c, test)
+}
+
+func TestFieldCheckEmbeddedPointer(t *testing.T) {
+	type Embedded struct {
+		Name string
+	}
+	type embedder struct {
+		*Embedded
+	}
+
+	c := condition.FieldCheck("Name", condition.Eq("match"))
+
+	values := []interface{}{
+		embedder{Embedded: &Embedded{Name: "match"}},
+		embedder{Embedded: nil},
+	}
+
+	test := CondTest{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0}),
+	}
+
+	testCond(t, c, test)
+}
