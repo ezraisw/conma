@@ -8,97 +8,183 @@ import (
 )
 
 func TestLookBeforeAny(t *testing.T) {
-	intValues := dummyIntValues
-
-	condVal := intValues[4]
 	c := condition.LookBeforeAny(
-		condition.Check(condition.Eq(condVal)),
+		condition.Check(condition.Eq(dummyIntValues[4])),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{5, 6, 7, 8, 9}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       dummyIntValues,
+		Expectations: makeExpectations(len(dummyIntValues), []int{5, 6, 7, 8, 9}),
 	}
 
 	testCond(t, c, test)
 }
 
 func TestLookBeforeAll(t *testing.T) {
-	intValues := dummyIntValues
-
 	c := condition.LookBeforeAll(
-		condition.Check(func(x interface{}) bool {
-			num, ok := x.(int)
-			if !ok {
-				return false
-			}
-
-			return num > 300
-		}),
+		condition.Check(func(num int) bool { return num > 300 }),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{1, 2}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       dummyIntValues,
+		Expectations: makeExpectations(len(dummyIntValues), []int{1, 2}),
 	}
 
 	testCond(t, c, test)
 }
 
 func TestLookAfterAny(t *testing.T) {
-	intValues := dummyIntValues
-
-	condVal := intValues[5]
 	c := condition.LookAfterAny(
-		condition.Check(condition.Eq(condVal)),
+		condition.Check(condition.Eq(dummyIntValues[5])),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{0, 1, 2, 3, 4}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       dummyIntValues,
+		Expectations: makeExpectations(len(dummyIntValues), []int{0, 1, 2, 3, 4}),
 	}
 
 	testCond(t, c, test)
 }
 
 func TestLookAfterAll(t *testing.T) {
-	intValues := dummyIntValues
-
 	c := condition.LookAfterAll(
-		condition.Check(func(x interface{}) bool {
-			num, ok := x.(int)
-			if !ok {
-				return false
-			}
-
-			return num > 200
-		}),
+		condition.Check(func(num int) bool { return num > 200 }),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{7, 8}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       dummyIntValues,
+		Expectations: makeExpectations(len(dummyIntValues), []int{7, 8}),
 	}
 
 	testCond(t, c, test)
 }
 
+func TestLookaroundDependsOnCurrentElement(t *testing.T) {
+	values := []int{1, 1, 2, 2, 1}
+
+	// Matches an element that is equal to the one right before it.
+	c := condition.Lookaround(
+		func(x int) condition.Condition[int] {
+			return condition.Check(condition.Eq(x))
+		},
+		-1,
+		condition.WithMaxDist(1),
+	)
+
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{1, 3}),
+	}
+
+	testCond(t, c, test)
+}
+
+func TestLookaroundPositiveIntervalSkipsElements(t *testing.T) {
+	values := []int{0, 0, 1, 0, 0, 1}
+
+	c := condition.Lookaround(condition.P(condition.Check(condition.Eq(1))), 2)
+
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0, 1, 2, 4}),
+	}
+
+	testCond(t, c, test)
+}
+
+func TestLookaroundNegativeIntervalSkipsElements(t *testing.T) {
+	values := []int{0, 0, 1, 0, 0, 1}
+
+	c := condition.Lookaround(condition.P(condition.Check(condition.Eq(1))), -2)
+
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{3, 5}),
+	}
+
+	testCond(t, c, test)
+}
+
+func TestLookaroundWithAllFalse(t *testing.T) {
+	values := []int{1, 2, 3}
+
+	c := condition.Lookaround(
+		condition.P(condition.Check(condition.Eq(3))),
+		1,
+		condition.WithAll(false),
+	)
+
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0, 1}),
+	}
+
+	testCond(t, c, test)
+}
+
+func TestLookaroundZeroMaxDistIsUnlimited(t *testing.T) {
+	values := []int{1, 2, 3, 4, 5}
+
+	c := condition.Lookaround(
+		condition.P(condition.Check(condition.Eq(5))),
+		1,
+		condition.WithMaxDist(0),
+	)
+
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0, 1, 2, 3}),
+	}
+
+	testCond(t, c, test)
+}
+
+func TestLookaroundZeroMaxDistWithStartDist(t *testing.T) {
+	values := []int{1, 2, 3, 4, 5}
+
+	c := condition.Lookaround(
+		condition.P(condition.Check(condition.Eq(5))),
+		1,
+		condition.WithStartDist(2),
+		condition.WithMaxDist(0),
+	)
+
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0, 1, 2}),
+	}
+
+	testCond(t, c, test)
+}
+
+func TestLookaroundEqualMaxDistAndStartDist(t *testing.T) {
+	values := []int{1, 2, 3, 4, 5}
+
+	// Only the element at a distance of exactly 2 is looked at.
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{2}),
+	}
+
+	testCond(t, condition.Lookaround(
+		condition.P(condition.Check(condition.Eq(5))),
+		1,
+		condition.WithMaxDist(2),
+		condition.WithStartDist(2),
+	), test)
+
+	testCond(t, condition.Lookaround(
+		condition.P(condition.Check(condition.Eq(5))),
+		1,
+		condition.WithStartDist(2),
+		condition.WithMaxDist(2),
+	), test)
+}
+
 func TestLookaroundMaxDistDoesNotOverflow(t *testing.T) {
 	const maxInt = int(^uint(0) >> 1)
 
-	values := []interface{}{1, 2, 3}
+	values := []int{1, 2, 3}
 
 	c := condition.Lookaround(
 		condition.P(condition.Check(condition.Eq(3))),
@@ -106,7 +192,7 @@ func TestLookaroundMaxDistDoesNotOverflow(t *testing.T) {
 		condition.WithMaxDist(maxInt),
 	)
 
-	test := CondTest{
+	test := CondTest[int]{
 		Values:       values,
 		Expectations: makeExpectations(len(values), []int{0, 1}),
 	}
@@ -181,7 +267,7 @@ func TestLookaroundPanicInvalidMaxOrStartDist(t *testing.T) {
 }
 
 func TestLookaroundNegativeIntervalWithMaxDist(t *testing.T) {
-	intValues := []int{
+	values := []int{
 		1000,
 		300,
 		70,
@@ -197,33 +283,23 @@ func TestLookaroundNegativeIntervalWithMaxDist(t *testing.T) {
 		condition.Check(condition.Eq(70)),
 		condition.Lookaround(
 			condition.P(
-				condition.Check(func(x interface{}) bool {
-					num, ok := x.(int)
-					if !ok {
-						return false
-					}
-
-					return num < 200
-				}),
+				condition.Check(func(num int) bool { return num < 200 }),
 			),
 			-1,
 			condition.WithMaxDist(2),
 		),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{3, 5}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{3, 5}),
 	}
 
 	testCond(t, c, test)
 }
 
 func TestLookaroundNegativeIntervalWithStartDist(t *testing.T) {
-	intValues := []int{
+	values := []int{
 		1000,
 		300,
 		70,
@@ -239,33 +315,23 @@ func TestLookaroundNegativeIntervalWithStartDist(t *testing.T) {
 		condition.Check(condition.Eq(70)),
 		condition.Lookaround(
 			condition.P(
-				condition.Check(func(x interface{}) bool {
-					num, ok := x.(int)
-					if !ok {
-						return false
-					}
-
-					return num < 200
-				}),
+				condition.Check(func(num int) bool { return num < 200 }),
 			),
 			-1,
 			condition.WithStartDist(3),
 		),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{5, 8}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{5, 8}),
 	}
 
 	testCond(t, c, test)
 }
 
 func TestLookaroundNegativeIntervalWithMaxDistStartDistAndAll(t *testing.T) {
-	intValues := []int{
+	values := []int{
 		70,
 		1000,
 		300,
@@ -290,19 +356,16 @@ func TestLookaroundNegativeIntervalWithMaxDistStartDistAndAll(t *testing.T) {
 		),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{2, 6}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{2, 6}),
 	}
 
 	testCond(t, c, test)
 }
 
 func TestLookaroundPositiveIntervalWithMaxDist(t *testing.T) {
-	intValues := []int{
+	values := []int{
 		70,
 		300,
 		300,
@@ -319,33 +382,23 @@ func TestLookaroundPositiveIntervalWithMaxDist(t *testing.T) {
 		condition.Check(condition.Eq(70)),
 		condition.Lookaround(
 			condition.P(
-				condition.Check(func(x interface{}) bool {
-					num, ok := x.(int)
-					if !ok {
-						return false
-					}
-
-					return num < 200
-				}),
+				condition.Check(func(num int) bool { return num < 200 }),
 			),
 			1,
 			condition.WithMaxDist(2),
 		),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{3, 5}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{3, 5}),
 	}
 
 	testCond(t, c, test)
 }
 
 func TestLookaroundPositiveIntervalWithStartDist(t *testing.T) {
-	intValues := []int{
+	values := []int{
 		70,
 		300,
 		300,
@@ -361,33 +414,23 @@ func TestLookaroundPositiveIntervalWithStartDist(t *testing.T) {
 		condition.Check(condition.Eq(70)),
 		condition.Lookaround(
 			condition.P(
-				condition.Check(func(x interface{}) bool {
-					num, ok := x.(int)
-					if !ok {
-						return false
-					}
-
-					return num < 200
-				}),
+				condition.Check(func(num int) bool { return num < 200 }),
 			),
 			1,
 			condition.WithStartDist(3),
 		),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{0, 3}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0, 3}),
 	}
 
 	testCond(t, c, test)
 }
 
 func TestLookaroundPositiveIntervalWithMaxDistStartDistAndAll(t *testing.T) {
-	intValues := []int{
+	values := []int{
 		70,
 		70,
 		300,
@@ -409,12 +452,9 @@ func TestLookaroundPositiveIntervalWithMaxDistStartDistAndAll(t *testing.T) {
 		),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{0}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       values,
+		Expectations: makeExpectations(len(values), []int{0}),
 	}
 
 	testCond(t, c, test)

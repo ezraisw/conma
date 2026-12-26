@@ -5,35 +5,36 @@ import (
 	"github.com/ezraisw/conma/mapping"
 )
 
-type Entry struct {
+type Entry[T, R any] struct {
 	// The condition to satisfy.
-	Cond condition.Condition
+	Cond condition.Condition[T]
 
 	// The mapper which will produce the value.
-	Mapper mapping.MapperFunc
+	Mapper mapping.MapperFunc[T, R]
 }
 
-type Map struct {
-	entries []Entry
+// A conditional map from elements of type T to results of type R.
+type Map[T, R any] struct {
+	entries []Entry[T, R]
 }
 
 // Create a new empty conditional map.
-func New() *Map {
-	return &Map{
-		entries: make([]Entry, 0),
+func New[T, R any]() *Map[T, R] {
+	return &Map[T, R]{
+		entries: make([]Entry[T, R], 0),
 	}
 }
 
 // Create a conditional map with a copy of the given entries.
-func NewWithEntries(entries []Entry) *Map {
-	return &Map{
-		entries: append([]Entry(nil), entries...),
+func NewWithEntries[T, R any](entries []Entry[T, R]) *Map[T, R] {
+	return &Map[T, R]{
+		entries: append([]Entry[T, R](nil), entries...),
 	}
 }
 
 // Set a new entry for the map.
-func (m *Map) Set(cond condition.Condition, mapper mapping.MapperFunc) {
-	m.entries = append(m.entries, Entry{
+func (m *Map[T, R]) Set(cond condition.Condition[T], mapper mapping.MapperFunc[T, R]) {
+	m.entries = append(m.entries, Entry[T, R]{
 		Cond:   cond,
 		Mapper: mapper,
 	})
@@ -45,11 +46,11 @@ func (m *Map) Set(cond condition.Condition, mapper mapping.MapperFunc) {
 // m is the number of entries and n the number of elements in the slice.
 //
 // It is always faster to use Go map when only equality is used.
-func (m Map) MapSlice(values []interface{}) []interface{} {
-	mapped := make([]interface{}, 0)
+func (m Map[T, R]) MapSlice(values []T) []R {
+	mapped := make([]R, 0)
 	for i := range values {
 		for _, entry := range m.entries {
-			mctx := condition.MatchContext{
+			mctx := condition.MatchContext[T]{
 				Values:       values,
 				CurrentIndex: i,
 			}

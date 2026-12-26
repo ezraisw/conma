@@ -12,39 +12,20 @@ func TestAndPanicEmptyCond(t *testing.T) {
 		t,
 		condition.ErrEmptyCond.Error(),
 		func() {
-			condition.And()
+			condition.And[int]()
 		},
 	)
 }
 
 func TestAnd(t *testing.T) {
-	intValues := dummyIntValues
-
 	c := condition.And(
-		condition.Check(func(x interface{}) bool {
-			num, ok := x.(int)
-			if !ok {
-				return false
-			}
-
-			return num > 350
-		}),
-		condition.Check(func(x interface{}) bool {
-			num, ok := x.(int)
-			if !ok {
-				return false
-			}
-
-			return num < 400
-		}),
+		condition.Check(func(num int) bool { return num > 350 }),
+		condition.Check(func(num int) bool { return num < 400 }),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{0, 1, 8}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       dummyIntValues,
+		Expectations: makeExpectations(len(dummyIntValues), []int{0, 1, 8}),
 	}
 
 	testCond(t, c, test)
@@ -55,50 +36,33 @@ func TestOrPanicEmptyCond(t *testing.T) {
 		t,
 		condition.ErrEmptyCond.Error(),
 		func() {
-			condition.Or()
+			condition.Or[int]()
 		},
 	)
 }
 
 func TestOr(t *testing.T) {
-	intValues := dummyIntValues
-
 	c := condition.Or(
-		condition.Check(condition.Eq(intValues[0])),
-		condition.Check(condition.Eq(intValues[1])),
+		condition.Check(condition.Eq(dummyIntValues[0])),
+		condition.Check(condition.Eq(dummyIntValues[1])),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{0, 1}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       dummyIntValues,
+		Expectations: makeExpectations(len(dummyIntValues), []int{0, 1}),
 	}
 
 	testCond(t, c, test)
 }
 
 func TestNot(t *testing.T) {
-	intValues := dummyIntValues
-
 	c := condition.Not(
-		condition.Check(func(x interface{}) bool {
-			num, ok := x.(int)
-			if !ok {
-				return false
-			}
-
-			return num > 400
-		}),
+		condition.Check(func(num int) bool { return num > 400 }),
 	)
 
-	test := CondTest{
-		Values:       make([]interface{}, 0),
-		Expectations: makeExpectations(len(intValues), []int{0, 1, 2, 4, 5, 6, 7, 8, 9}),
-	}
-	for _, x := range intValues {
-		test.Values = append(test.Values, x)
+	test := CondTest[int]{
+		Values:       dummyIntValues,
+		Expectations: makeExpectations(len(dummyIntValues), []int{0, 1, 2, 4, 5, 6, 7, 8, 9}),
 	}
 
 	testCond(t, c, test)

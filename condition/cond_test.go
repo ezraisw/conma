@@ -12,8 +12,8 @@ type CondTestExpectation struct {
 	Success bool
 }
 
-type CondTest struct {
-	Values       []interface{}
+type CondTest[T any] struct {
+	Values       []T
 	Expectations []CondTestExpectation
 }
 
@@ -27,7 +27,7 @@ type exampleStruct struct {
 type exampleSubStruct1 struct {
 	Field1 string
 	Field2 int
-	Field3 interface{}
+	Field3 any
 }
 
 type exampleSubStruct2 struct {
@@ -80,7 +80,7 @@ var (
 		},
 	}
 
-	dummyMapValue = map[string]interface{}{
+	dummyMapValue = map[string]any{
 		"Field1": map[string]int{
 			"Field2": dummyStructValues[0].Field1.Field2,
 		},
@@ -109,12 +109,12 @@ var (
 	}
 )
 
-func testCond(t *testing.T, c condition.Condition, test CondTest) {
+func testCond[T any](t *testing.T, c condition.Condition[T], test CondTest[T]) {
 	for _, ex := range test.Expectations {
 		if ex.Success {
 			assert.True(
 				t,
-				c.Test(condition.MatchContext{
+				c.Test(condition.MatchContext[T]{
 					Values:       test.Values,
 					CurrentIndex: ex.Index,
 				}),
@@ -124,7 +124,7 @@ func testCond(t *testing.T, c condition.Condition, test CondTest) {
 		} else {
 			assert.Falsef(
 				t,
-				c.Test(condition.MatchContext{
+				c.Test(condition.MatchContext[T]{
 					Values:       test.Values,
 					CurrentIndex: ex.Index,
 				}),

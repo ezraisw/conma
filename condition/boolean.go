@@ -1,23 +1,23 @@
 package condition
 
 type (
-	orCond  []Condition
-	andCond []Condition
-	notCond struct {
-		cond Condition
+	orCond[T any]  []Condition[T]
+	andCond[T any] []Condition[T]
+	notCond[T any] struct {
+		cond Condition[T]
 	}
 )
 
 // Matches to true if any of the subconditions matches to true.
-func Or(conds ...Condition) Condition {
+func Or[T any](conds ...Condition[T]) Condition[T] {
 	if len(conds) == 0 {
 		panic(ErrEmptyCond)
 	}
 
-	return orCond(conds)
+	return orCond[T](conds)
 }
 
-func (c orCond) Test(mctx MatchContext) bool {
+func (c orCond[T]) Test(mctx MatchContext[T]) bool {
 	for _, cond := range c {
 		if cond.Test(mctx) {
 			return true
@@ -28,15 +28,15 @@ func (c orCond) Test(mctx MatchContext) bool {
 }
 
 // Matches to true if all of the subconditions matches to true.
-func And(conds ...Condition) Condition {
+func And[T any](conds ...Condition[T]) Condition[T] {
 	if len(conds) == 0 {
 		panic(ErrEmptyCond)
 	}
 
-	return andCond(conds)
+	return andCond[T](conds)
 }
 
-func (c andCond) Test(mctx MatchContext) bool {
+func (c andCond[T]) Test(mctx MatchContext[T]) bool {
 	for _, cond := range c {
 		if !cond.Test(mctx) {
 			return false
@@ -47,10 +47,10 @@ func (c andCond) Test(mctx MatchContext) bool {
 }
 
 // Negates the subcondition's matching result.
-func Not(cond Condition) Condition {
-	return notCond{cond: cond}
+func Not[T any](cond Condition[T]) Condition[T] {
+	return notCond[T]{cond: cond}
 }
 
-func (c notCond) Test(mctx MatchContext) bool {
+func (c notCond[T]) Test(mctx MatchContext[T]) bool {
 	return !c.cond.Test(mctx)
 }

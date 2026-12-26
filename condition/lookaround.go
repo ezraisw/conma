@@ -1,66 +1,71 @@
 package condition
 
 type (
-	lookaroundCond struct {
-		fn        LookaroundCondFunc
-		interval  int
+	lookaroundCond[T any] struct {
+		lookaroundConfig
+		fn       LookaroundCondFunc[T]
+		interval int
+	}
+
+	// Kept apart from lookaroundCond so that options do not need a type parameter.
+	lookaroundConfig struct {
 		maxDist   int
 		startDist int
 		all       bool
 	}
 
-	LookaroundOption   func(c *lookaroundCond)
-	LookaroundCondFunc func(x interface{}) Condition
+	LookaroundOption          func(c *lookaroundConfig)
+	LookaroundCondFunc[T any] func(x T) Condition[T]
 )
 
 // Matches to true if any elements before it satisfies the given condition.
-func LookBeforeAny(cond Condition) Condition {
+func LookBeforeAny[T any](cond Condition[T]) Condition[T] {
 	return Lookaround(P(cond), -1)
 }
 
 // Matches to true if all elements before it satisfies the given condition.
-func LookBeforeAll(cond Condition) Condition {
+func LookBeforeAll[T any](cond Condition[T]) Condition[T] {
 	return Lookaround(P(cond), -1, WithAll(true))
 }
 
 // Matches to true if any element after it satisfies the given condition.
-func LookAfterAny(cond Condition) Condition {
+func LookAfterAny[T any](cond Condition[T]) Condition[T] {
 	return Lookaround(P(cond), 1)
 }
 
 // Matches to true if all element after it satisfies the given condition.
-func LookAfterAll(cond Condition) Condition {
+func LookAfterAll[T any](cond Condition[T]) Condition[T] {
 	return Lookaround(P(cond), 1, WithAll(true))
 }
 
 // Matches to true if elements around the current element is satisfies the given condition.
-func Lookaround(fn LookaroundCondFunc, interval int, options ...LookaroundOption) Condition {
+func Lookaround[T any](fn LookaroundCondFunc[T], interval int, options ...LookaroundOption) Condition[T] {
 	if interval == 0 {
 		panic(ErrInvalidInterval)
 	}
 
-	c := lookaroundCond{
+	c := lookaroundCond[T]{
 		fn:       fn,
 		interval: interval,
 	}
 
 	for _, option := range options {
-		option(&c)
+		option(&c.lookaroundConfig)
 	}
 
 	return c
 }
 
 // Condition function for lookaround at the current element.
-func P(cond Condition) LookaroundCondFunc {
-	return func(x interface{}) Condition {
+func P[T any](cond Condition[T]) LookaroundCondFunc[T] {
+	return func(x T) Condition[T] {
 		return cond
 	}
 }
 
 // The maximum distance from the current element. Zero (the default) means unlimited.
 func WithMaxDist(maxDist int) LookaroundOption {
-	return func(c *lookaroundCond) {
+	return func(c *lookaroundConfig) {
 		if maxDist < 0 {
 			panic(ErrInvalidMaxDist)
 		}
@@ -76,7 +81,7 @@ func WithMaxDist(maxDist int) LookaroundOption {
 // The distance to start searching around the current element.
 // Zero (the default) is treated as 1, the nearest neighbor.
 func WithStartDist(startDist int) LookaroundOption {
-	return func(c *lookaroundCond) {
+	return func(c *lookaroundConfig) {
 		if startDist < 0 {
 			panic(ErrInvalidStartDist)
 		}
@@ -91,12 +96,12 @@ func WithStartDist(startDist int) LookaroundOption {
 
 // All elements around the current element must satisfy the condition.
 func WithAll(all bool) LookaroundOption {
-	return func(c *lookaroundCond) {
+	return func(c *lookaroundConfig) {
 		c.all = all
 	}
 }
 
-func (c lookaroundCond) Test(mctx MatchContext) bool {
+func (c lookaroundCond[T]) Test(mctx MatchContext[T]) bool {
 	low := 0
 	cLow := mctx.CurrentIndex - c.maxDist
 	if c.maxDist != 0 && cLow >= 0 {
@@ -134,7 +139,7 @@ func (c lookaroundCond) Test(mctx MatchContext) bool {
 		matched := false
 
 		for j := start; j >= low && j <= high; j += c.interval {
-			submctx := MatchContext{
+			submctx := MatchContext[T]{
 				Values:       mctx.Values,
 				CurrentIndex: j,
 			}
@@ -150,7 +155,7 @@ func (c lookaroundCond) Test(mctx MatchContext) bool {
 	}
 
 	for j := start; j >= low && j <= high; j += c.interval {
-		submctx := MatchContext{
+		submctx := MatchContext[T]{
 			Values:       mctx.Values,
 			CurrentIndex: j,
 		}
