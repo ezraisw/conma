@@ -10,6 +10,8 @@ Use it to turn one slice into another when the result for an element depends on 
 go get github.com/ezraisw/conma
 ```
 
+Conma needs Go 1.20 or later.
+
 ## Example
 
 Label each error in a log, treating errors that come right after a restart differently:
@@ -30,34 +32,37 @@ type Event struct {
 	Message string
 }
 
+func kind(e Event) string { return e.Kind }
+
 func main() {
-	isError := condition.FieldCheck("Kind", condition.Eq("error"))
+	isError := condition.Field(kind, condition.Eq("error"))
 
 	// True if one of the two previous events is a restart.
 	afterRestart := condition.Lookaround(
-		condition.P(condition.FieldCheck("Kind", condition.Eq("restart"))),
+		condition.P(condition.Field(kind, condition.Eq("restart"))),
 		-1, // Step backwards, one element at a time.
 		condition.WithMaxDist(2),
 	)
 
-	m := conma.New()
+	// Maps a slice of Event to a slice of string.
+	m := conma.New[Event, string]()
 	m.Set(
 		condition.And(isError, afterRestart),
-		mapping.Value("startup noise"),
+		mapping.Value[Event]("startup noise"),
 	)
 	m.Set(
 		condition.And(isError, condition.Not(afterRestart)),
-		func(x interface{}) interface{} {
-			return "investigate: " + x.(Event).Message
+		func(e Event) string {
+			return "investigate: " + e.Message
 		},
 	)
 
-	labels := m.MapSlice([]interface{}{
-		Event{Kind: "error", Message: "disk full"},
-		Event{Kind: "restart"},
-		Event{Kind: "error", Message: "connection refused"},
-		Event{Kind: "info", Message: "ready"},
-		Event{Kind: "error", Message: "timeout"},
+	labels := m.MapSlice([]Event{
+		{Kind: "error", Message: "disk full"},
+		{Kind: "restart"},
+		{Kind: "error", Message: "connection refused"},
+		{Kind: "info", Message: "ready"},
+		{Kind: "error", Message: "timeout"},
 	})
 
 	for _, label := range labels {
@@ -84,12 +89,37 @@ Every entry is tested against every element, so:
 | Condition | Matches when |
 | --- | --- |
 | `Check(fn)` | `fn` returns true for the element |
-| `FieldCheck("A.B", fn)` | `fn` returns true for the value at that path of struct fields or map keys |
+| `Field(get, fn)` | `fn` returns true for the value that `get` returns for the element |
+| `FieldCheck[T]("A.B", fn)` | `fn` returns true for the value at that path of struct fields or map keys |
 | `And`, `Or`, `Not` | the combined conditions do |
 | `LookBeforeAny`, `LookBeforeAll` | any or all of the elements before it match |
 | `LookAfterAny`, `LookAfterAll` | any or all of the elements after it match |
 | `Lookaround` | elements at a chosen step and distance match |
 
-`Eq`, `DeepEq` and `Len` are ready-made functions for `Check` and `FieldCheck`. Use `DeepEq` for slices and maps, since `Eq` panics on types that Go cannot compare with `==`.
+`Eq`, `DeepEq` and `Len` are ready-made functions for `Check`, `Field` and `FieldCheck`. Use `DeepEq` for slices and maps, since `Eq` only accepts types that Go can compare with `==`. `Len` cannot infer its type, so write it out, as in `Len[[]string](3)`.
+
+`Eq("error")` only checks a plain `string`. For any other type, write the type out. Use `Eq[Kind]("error")` for a field declared with `type Kind string`, and `Eq[any]("error")` for the elements of a `[]any`.
 
 The `All` conditions need at least one element to look at, so `LookBeforeAll` never matches the first element and `LookAfterAll` never matches the last.
+
+## Mixed or dynamic data
+
+Prefer `Field` when you know the element type, because the compiler then checks the field for you. The function you give it must handle nil pointers itself, otherwise it panics on them.
+
+`FieldCheck` looks fields up by name at run time, which suits decoded JSON and slices that hold several types:
+
+```go
+m := conma.New[any, string]()
+m.Set(
+	condition.FieldCheck[any]("user.name", condition.Eq("john")),
+	mapping.Value[any]("found john"),
+)
+```
+
+`FieldCheck` does not match when the path does not exist, when it passes through a nil pointer, or when the value has a different type than `fn` accepts. Nothing reports a wrong type, so watch out for these cases:
+
+- A number in decoded JSON is a `float64`, so use `Eq(5.0)` instead of `Eq(5)`.
+- An array in decoded JSON is a `[]any`, so use `Len[any](3)`, which accepts every type, instead of `Len[[]string](3)`.
+- A field declared with `type Kind string` is not a `string`, so use `Eq[Kind]("error")` instead of `Eq("error")`.
+
+`Eq` panics when it compares two slices or two maps of the same type that are stored in an interface. This can happen with `Eq[any]`, and with structs that have an `any` field.
